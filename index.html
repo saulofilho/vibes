@@ -1,0 +1,158 @@
+<!DOCTYPE html>
+<html lang="pt-BR">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Vibes em análise</title>
+<style>
+html,body{height:100%;margin:0}
+body{background:#0c0a0a;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:14px;overflow:hidden}
+#capa{position:relative;flex:none;aspect-ratio:1064/1560;height:min(calc(100dvh - 96px),calc(94vw*1560/1064));box-shadow:0 20px 80px #000}
+#paletas{display:flex;gap:4px;max-width:100vw;overflow-x:auto;padding:0 12px;box-sizing:border-box;scrollbar-width:none}
+#paletas button{flex:none;width:44px;height:44px;padding:6px;border:0;background:none;cursor:pointer;border-radius:50%}
+#paletas i{display:block;width:100%;height:100%;border-radius:50%;box-shadow:0 0 0 1px #fff3}
+#paletas [aria-pressed=true] i{box-shadow:0 0 0 2px #0c0a0a,0 0 0 4px #fff}
+#paletas button:focus-visible{outline:2px solid #fff;outline-offset:-1px}
+canvas{position:absolute;inset:0;width:100%;height:100%;display:block}
+</style>
+</head>
+<body>
+<div id="capa" role="img" aria-label="Manchas granuladas de azul, verde e vermelho sobre preto">
+  <canvas id="cor"></canvas>
+</div>
+<div id="paletas" role="group" aria-label="Paleta de cores"></div>
+
+<script id="fs" type="x-shader">#version 300 es
+precision highp float;
+uniform vec2 res; uniform float t; uniform vec4 A[9]; uniform vec2 B[9]; uniform vec3 C[7];
+out vec4 cor;
+
+float hash(vec2 p){ vec3 q=fract(vec3(p.xyx)*.1031); q+=dot(q,q.yzx+33.33); return fract((q.x+q.y)*q.z); }
+
+// o "mapa de calor": C[0] é o fundo, C[6] é o ponto mais quente
+vec3 ramp(float h){
+  vec3 c=mix(C[0],C[1],smoothstep(.10,.30,h));
+  c=mix(c,C[2],clamp((h-.30)/.08,0.,1.));
+  c=mix(c,C[3],clamp((h-.38)/.12,0.,1.));
+  c=mix(c,C[4],clamp((h-.50)/.10,0.,1.));
+  c=mix(c,C[5],clamp((h-.60)/.12,0.,1.));
+  c=mix(c,C[6],clamp((h-.88)/.06,0.,1.));
+  return c/255.;
+}
+void main(){
+  vec2 p=vec2(gl_FragCoord.x,res.y-gl_FragCoord.y)/res.x; // unidade: largura da capa
+  // ondulação: entorta o espaço, como líquido (zero em t=0)
+  p+=.055*(vec2(sin(p.y*5.+t*.9),sin(p.x*5.5+t*.75))-vec2(sin(p.y*5.),sin(p.x*5.5)));
+  float h=0.;
+  for(int i=0;i<9;i++){
+    float k=float(i);
+    // esquerda, direita, topo e base: cada grupo flutua no seu ritmo;
+    // em t=0 tudo está no lugar da capa
+    float g=i<2?0.:i<4?1.:i<5?2.:3.;
+    vec2 v=vec2(sin(t*(.55+g*.09)),sin(t*(.43+g*.12)))*(g<2.?vec2(.15,.20):vec2(.16,.07));
+    if(g==1.)v.x=-v.x;
+    v+=vec2(sin(t*.8+k*2.)-sin(k*2.),cos(t*.7+k*2.)-cos(k*2.))*.03;
+    vec2 d=p-A[i].yz-v;
+    float r=B[i].y+.45*(sin(t*.4+k)-sin(k)), c=cos(r), s=sin(r);
+    vec2 e=vec2(d.x*c+d.y*s,d.y*c-d.x*s)/vec2(A[i].w,B[i].x);
+    h+=A[i].x*(1.+.14*sin(t*(.9+g*.17)))*exp(-dot(e,e));
+  }
+  // o grão mexe no calor, não na cor: por isso só aparece nas transições
+  vec2 g=floor(p*1064./1.5);
+  float n=hash(g)+hash(g+71.7)+hash(g+191.3)-1.5;
+  cor=vec4(ramp(h+n*.10*smoothstep(.0,.3,h)),1);
+}
+</script>
+
+<script>
+{
+const W=1064,H=1560,$=id=>document.getElementById(id);
+const capa=$('capa'),cv=$('cor');
+const gl=cv.getContext('webgl2',{preserveDrawingBuffer:true});
+
+// manchas: força, x, y, raio x, raio y, giro (ajustadas à capa por busca numérica, retocadas a olho)
+const M=[
+ [1.130, .036, .353,.157,.203,-.683],
+ [ .329, .043, .657,.285,.167, .086],
+ [ .770, .855, .571,.216,.157, .401],
+ [ .277, .958, .866,.454,.114, .58 ],
+ [ .328, .918, .015,.372,.107, .184],
+ [1.031, .533,1.531,.548,.187,-.025],
+ [ .297, .539,1.266,.314,.167, .003],
+ [ .112,-.016,1.378,.578,.09 ,-.464],
+ [ .097,1.124,1.364,.079,.571,-1.21]];
+
+// paletas, do fundo ao ponto mais quente
+const PALETAS=[
+ ['Capa',      '1b1515 3a3f95 3350a0 1d8a8f 2fa050 58b033 e41a1f'],
+ ['Brasa',     '160c0e 5a1230 8c1a35 c93a2a ee6a1f ffae2b fff1c4'],
+ ['Chiclete',  '1a0f2b 5b2bb0 8a35d0 d63cc0 ff5fa2 ff9ac0 fff04a'],
+ ['Oceano',    '07131f 0f3a6e 12589a 1490b8 35c4bd a5ecd0 ff6a4d'],
+ ['Ácido',     '0d0f0c 1f4a2a 2f7a2c 6fb51f b4e01a e6ff3a ff2fa0'],
+ ['Pôr do sol','1d1238 4a2a8a 7a3aa0 c9478a f5705e ffb052 fff0a8'],
+ ['Gelo',      '0e1320 2b3f78 4668b8 6fa0e0 a2cdf2 dcf1fb ff4b2e'],
+ ['Papel',     'f3ece0 b9c6ec 8fa2e6 6f86e0 f0a0b0 f46a5a d81e2c'],
+ ['Menta',     'eef3ea bfe3d2 8fd3c0 4fb8b0 2a8fa8 27579c f2b01e'],
+ ['Prata',     '121212 3a3a3a 565656 7d7d7d a6a6a6 d2d2d2 ffffff'],
+].map(([nome,c])=>[nome,c.split(' ').map(h=>[0,2,4].map(i=>parseInt(h.substr(i,2),16)))]);
+let U={},pal=0,cores=PALETAS[0][1].flat(),alvo=cores;
+
+if(gl){
+  const pr=gl.createProgram(),sh=(k,s)=>{const o=gl.createShader(k);gl.shaderSource(o,s);gl.compileShader(o);
+    if(!gl.getShaderParameter(o,gl.COMPILE_STATUS))console.error(gl.getShaderInfoLog(o));gl.attachShader(pr,o)};
+  sh(gl.VERTEX_SHADER,`#version 300 es
+void main(){vec2 p=vec2(gl_VertexID&1,gl_VertexID>>1)*4.-1.;gl_Position=vec4(p,0,1);}`);
+  sh(gl.FRAGMENT_SHADER,$('fs').textContent.trim());
+  gl.linkProgram(pr);gl.useProgram(pr);
+  for(const n of['res','t','A','B','C'])U[n]=gl.getUniformLocation(pr,n);
+  gl.uniform4fv(U.A,M.flatMap(m=>m.slice(0,4)));
+  gl.uniform2fv(U.B,M.flatMap(m=>m.slice(4)));
+}
+
+const q=new URLSearchParams(location.search);
+let t=0,ult=0,anda=!q.has('parado');
+function desenha(){
+  if(gl){gl.viewport(0,0,cv.width,cv.height);gl.uniform2f(U.res,cv.width,cv.height);gl.uniform1f(U.t,t);gl.uniform3fv(U.C,cores);gl.drawArrays(gl.TRIANGLES,0,3)}
+}
+function tam(w,h){cv.width=w;cv.height=h;desenha()}
+function ajusta(){const r=capa.getBoundingClientRect(),d=Math.min(devicePixelRatio||1,2);tam(Math.round(r.width*d),Math.round(r.height*d))}
+function quadro(ms){const dt=Math.min(.05,(ms-ult)/1000);ult=ms;
+  const muda=cores.some((v,i)=>Math.abs(v-alvo[i])>.4);          // troca suave de paleta
+  if(muda){const k=1-Math.exp(-dt*6);cores=cores.map((v,i)=>v+(alvo[i]-v)*k)}else cores=alvo;
+  if(anda)t+=dt;
+  if(anda||muda)desenha();
+  requestAnimationFrame(quadro)}
+
+const barra=$('paletas'),css=c=>`rgb(${c})`;
+function escolhe(i,ja){
+  pal=(i+PALETAS.length)%PALETAS.length;alvo=PALETAS[pal][1].flat();if(ja)cores=alvo;
+  [...barra.children].forEach((b,n)=>b.setAttribute('aria-pressed',n==pal));
+  barra.children[pal].scrollIntoView({block:'nearest',inline:'nearest'});
+  if(!ja)history.replaceState(null,'','#'+encodeURIComponent(PALETAS[pal][0]));
+}
+PALETAS.forEach(([nome,c],i)=>{
+  const b=document.createElement('button'),o=document.createElement('i');
+  b.title=nome;b.setAttribute('aria-label',nome);b.onclick=e=>{escolhe(i);if(e.detail)b.blur()};
+  o.style.background=`radial-gradient(circle,${css(c[6])} 18%,${css(c[5])} 26%,${css(c[3])} 46%,${css(c[1])} 58%,${css(c[0])} 70%)`;
+  b.append(o);barra.append(b);
+});
+const doLink=()=>{let n='';try{n=decodeURIComponent(location.hash.slice(1))}catch{}return Math.max(0,PALETAS.findIndex(p=>p[0]==n))};
+escolhe(doLink(),true);addEventListener('hashchange',()=>escolhe(doLink()));
+
+addEventListener('keydown',e=>{
+  if(e.key=='ArrowRight')escolhe(pal+1);
+  if(e.key=='ArrowLeft')escolhe(pal-1);
+  if(e.key==' '&&e.target.tagName!='BUTTON'){e.preventDefault();anda=!anda}
+  if(e.key=='0'){t=0;desenha()}
+  if(e.key=='s'&&!e.metaKey&&!e.ctrlKey){           // PNG em 2128 × 3120
+    tam(W*2,H*2);
+    const url=cv.toDataURL();ajusta();
+    const a=document.createElement('a');a.download=`vibes-${PALETAS[pal][0].toLowerCase().replace(/ /g,'-')}.png`;a.href=url;a.click();
+  }
+});
+new ResizeObserver(ajusta).observe(capa);
+requestAnimationFrame(m=>{ult=m;quadro(m)});
+}
+</script>
+</body>
+</html>
