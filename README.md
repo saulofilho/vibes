@@ -2,6 +2,8 @@
 
 Manchas de cor com grão, em movimento, feitas em código: um único `index.html` com WebGL2, sem bibliotecas nem imagens.
 
+![Manchas de cor com grão em vermelho, verde e azul sobre fundo escuro, com a barra de paletas](.github/images/screenshot.webp)
+
 Estudo do fundo da capa do livro *Vibes em Análise*, de André Alves e Lucas Liedke. Projeto pessoal, sem ligação com os autores ou a editora.
 
 ## Como funciona
